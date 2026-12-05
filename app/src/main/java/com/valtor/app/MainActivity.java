@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import android.content.SharedPreferences;
+import android.app.AlertDialog;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -29,6 +30,16 @@ public class MainActivity extends Activity {
         "مبلمان و دکوراسیون",
         "سایر"
     };
+
+    private final String[] scoreTitles = {
+        "کیفیت ارائه محصولات",
+        "کیفیت تصاویر تبلیغاتی",
+        "نظم و فعالیت کانال",
+        "ظرفیت همکاری تجاری",
+        "راه ارتباطی و دسترسی"
+    };
+
+    private final int[] scoreMax = {25, 25, 20, 20, 10};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,8 +70,16 @@ public class MainActivity extends Activity {
         subtitle.setTextColor(Color.WHITE);
         subtitle.setTextSize(16);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, 10, 0, 25);
+        subtitle.setPadding(0, 10, 0, 15);
         root.addView(subtitle);
+
+        TextView scoringInfo = new TextView(this);
+        scoringInfo.setText("سیستم ارزیابی مشتریان | امتیاز از ۱۰۰");
+        scoringInfo.setTextColor(gold);
+        scoringInfo.setTextSize(14);
+        scoringInfo.setGravity(Gravity.CENTER);
+        scoringInfo.setPadding(0, 0, 0, 20);
+        root.addView(scoringInfo);
 
         TextView categoryTitle = new TextView(this);
         categoryTitle.setText("حوزه فعالیت مشتری");
@@ -150,6 +169,14 @@ public class MainActivity extends Activity {
             item.put("status", "در انتظار بررسی");
             item.put("analysis", "تحلیل نشده");
 
+            item.put("score", 0);
+            item.put("productScore", 0);
+            item.put("imageScore", 0);
+            item.put("activityScore", 0);
+            item.put("potentialScore", 0);
+            item.put("contactScore", 0);
+            item.put("priority", "امتیازدهی نشده");
+
             channels.put(item);
 
             saveChannels();
@@ -186,7 +213,10 @@ public class MainActivity extends Activity {
             String link = item.optString("link");
             String category = item.optString("category", "سایر");
             String status = item.optString("status");
-            String analysis = item.optString("analysis", "تحلیل نشده");
+            int score = item.optInt("score", 0);
+            String priority = item.optString(
+                "priority", "امتیازدهی نشده"
+            );
 
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
@@ -197,7 +227,8 @@ public class MainActivity extends Activity {
             info.setText(
                 "حوزه: " + category +
                 "\nوضعیت: " + status +
-                "\nتحلیل: " + analysis +
+                "\nامتیاز: " + score + " از ۱۰۰" +
+                "\nاولویت: " + priority +
                 "\n\n" + link
             );
             info.setTextColor(Color.WHITE);
@@ -213,11 +244,23 @@ public class MainActivity extends Activity {
             Button reject = new Button(this);
             reject.setText("رد کانال");
 
+            Button scoring = new Button(this);
+            scoring.setText("امتیازدهی");
+
             actions.addView(approve,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
             actions.addView(reject,
                 new LinearLayout.LayoutParams(0, -2, 1));
+
+            card.addView(actions);
+
+            LinearLayout scoreActions = new LinearLayout(this);
+            scoreActions.setOrientation(LinearLayout.HORIZONTAL);
+            scoreActions.addView(scoring,
+                new LinearLayout.LayoutParams(-1, -2));
+
+            card.addView(scoreActions);
 
             approve.setOnClickListener(v ->
                 updateStatus(index, "تأیید شده"));
@@ -225,7 +268,8 @@ public class MainActivity extends Activity {
             reject.setOnClickListener(v ->
                 updateStatus(index, "رد شده"));
 
-            card.addView(actions);
+            scoring.setOnClickListener(v ->
+                showScoreDialog(index));
 
             LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -233,6 +277,141 @@ public class MainActivity extends Activity {
             params.setMargins(0, 8, 0, 8);
 
             channelList.addView(card, params);
+        }
+    }
+
+    private void showScoreDialog(int index) {
+
+        JSONObject item = channels.optJSONObject(index);
+        if (item == null) return;
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(24, 12, 24, 8);
+        layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        TextView totalText = new TextView(this);
+        totalText.setTextSize(20);
+        totalText.setTextColor(navy);
+        totalText.setGravity(Gravity.CENTER);
+        totalText.setTypeface(null, Typeface.BOLD);
+        layout.addView(totalText);
+
+        SeekBar[] bars = new SeekBar[5];
+        TextView[] values = new TextView[5];
+
+        int[] oldScores = {
+            item.optInt("productScore", 0),
+            item.optInt("imageScore", 0),
+            item.optInt("activityScore", 0),
+            item.optInt("potentialScore", 0),
+            item.optInt("contactScore", 0)
+        };
+
+        for (int i = 0; i < 5; i++) {
+
+            TextView title = new TextView(this);
+            title.setText(scoreTitles[i] + " (حداکثر " +
+                scoreMax[i] + ")");
+            title.setTextColor(navy);
+            title.setTextSize(14);
+            title.setPadding(0, 12, 0, 3);
+            layout.addView(title);
+
+            values[i] = new TextView(this);
+            values[i].setTextColor(navy);
+            layout.addView(values[i]);
+
+            bars[i] = new SeekBar(this);
+            bars[i].setMax(scoreMax[i]);
+            bars[i].setProgress(
+                Math.max(0, Math.min(scoreMax[i], oldScores[i]))
+            );
+
+            layout.addView(bars[i]);
+        }
+
+        Runnable updateTotal = () -> {
+            int total = 0;
+
+            for (int i = 0; i < 5; i++) {
+                int value = bars[i].getProgress();
+                values[i].setText("امتیاز: " + value +
+                    " از " + scoreMax[i]);
+                total += value;
+            }
+
+            totalText.setText("امتیاز کل: " + total + " از ۱۰۰");
+        };
+
+        for (SeekBar bar : bars) {
+            bar.setOnSeekBarChangeListener(
+                new SeekBar.OnSeekBarChangeListener() {
+
+                    @Override
+                    public void onProgressChanged(
+                        SeekBar seekBar, int progress,
+                        boolean fromUser) {
+                        updateTotal.run();
+                    }
+
+                    @Override
+                    public void onStartTrackingTouch(SeekBar seekBar) {}
+
+                    @Override
+                    public void onStopTrackingTouch(SeekBar seekBar) {}
+                }
+            );
+        }
+
+        updateTotal.run();
+
+        new AlertDialog.Builder(this)
+            .setTitle("ارزیابی مشتری بالقوه")
+            .setView(layout)
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("ذخیره امتیاز", (dialog, which) -> {
+
+                try {
+                    int total = 0;
+
+                    String[] keys = {
+                        "productScore",
+                        "imageScore",
+                        "activityScore",
+                        "potentialScore",
+                        "contactScore"
+                    };
+
+                    for (int i = 0; i < 5; i++) {
+                        int value = bars[i].getProgress();
+                        item.put(keys[i], value);
+                        total += value;
+                    }
+
+                    item.put("score", total);
+                    item.put("priority", getPriority(total));
+
+                    saveChannels();
+                    renderChannels();
+
+                    message("امتیاز مشتری ذخیره شد");
+
+                } catch (Exception e) {
+                    message("خطا در ذخیره امتیاز");
+                }
+            })
+            .show();
+    }
+
+    private String getPriority(int score) {
+
+        if (score >= 75) {
+            return "اولویت بالا";
+        } else if (score >= 50) {
+            return "اولویت متوسط";
+        } else {
+            return "اولویت پایین";
         }
     }
 
@@ -268,10 +447,6 @@ public class MainActivity extends Activity {
     }
 
     private void message(String text) {
-        Toast.makeText(
-            this,
-            text,
-            Toast.LENGTH_SHORT
-        ).show();
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
     }
 }
