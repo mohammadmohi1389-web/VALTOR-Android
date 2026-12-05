@@ -9,7 +9,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import android.content.SharedPreferences;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -18,26 +17,24 @@ public class MainActivity extends Activity {
     private LinearLayout channelList;
     private EditText channelInput;
     private SharedPreferences storage;
+    private JSONArray channels = new JSONArray();
 
     private final int navy = Color.rgb(17, 27, 48);
     private final int gold = Color.rgb(211, 170, 83);
-
-    private JSONArray channels = new JSONArray();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        storage = getSharedPreferences(
-                "VALTOR_DATA", MODE_PRIVATE
-        );
+        storage = getSharedPreferences("VALTOR_DATA", MODE_PRIVATE);
+        loadChannels();
 
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 35, 24, 24);
+        root.setPadding(24, 30, 24, 20);
         root.setBackgroundColor(navy);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
@@ -51,22 +48,15 @@ public class MainActivity extends Activity {
 
         TextView subtitle = new TextView(this);
         subtitle.setText("دستیار هوشمند مشتری‌یابی");
-        subtitle.setTextSize(16);
         subtitle.setTextColor(Color.WHITE);
+        subtitle.setTextSize(16);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, 10, 0, 30);
+        subtitle.setPadding(0, 10, 0, 25);
         root.addView(subtitle);
-
-        TextView title = new TextView(this);
-        title.setText("مدیریت کانال‌های ایتا");
-        title.setTextSize(20);
-        title.setTextColor(gold);
-        title.setTypeface(null, Typeface.BOLD);
-        root.addView(title);
 
         channelInput = new EditText(this);
         channelInput.setSingleLine(true);
-        channelInput.setHint("لینک کانال ایتا را وارد کنید");
+        channelInput.setHint("لینک کانال ایتا");
         channelInput.setTextColor(Color.WHITE);
         channelInput.setHintTextColor(Color.LTGRAY);
         root.addView(channelInput);
@@ -75,27 +65,23 @@ public class MainActivity extends Activity {
         addButton.setText("افزودن کانال");
         root.addView(addButton);
 
-        TextView reviewTitle = new TextView(this);
-        reviewTitle.setText("کانال‌های ذخیره‌شده");
-        reviewTitle.setTextSize(18);
-        reviewTitle.setTextColor(gold);
-        reviewTitle.setPadding(0, 25, 0, 15);
-        root.addView(reviewTitle);
+        TextView heading = new TextView(this);
+        heading.setText("مدیریت و تأیید کانال‌ها");
+        heading.setTextColor(gold);
+        heading.setTextSize(19);
+        heading.setPadding(0, 20, 0, 15);
+        root.addView(heading);
 
         ScrollView scroll = new ScrollView(this);
-
         channelList = new LinearLayout(this);
         channelList.setOrientation(LinearLayout.VERTICAL);
-
         scroll.addView(channelList);
 
         root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.MATCH_PARENT, 0, 1
+                -1, 0, 1
         ));
 
         addButton.setOnClickListener(v -> addChannel());
-
-        loadChannels();
 
         setContentView(root);
         renderChannels();
@@ -103,18 +89,17 @@ public class MainActivity extends Activity {
 
     private void addChannel() {
 
-        String link = channelInput.getText()
-                .toString().trim();
+        String link = channelInput.getText().toString().trim();
 
         if (link.isEmpty()) {
-            showMessage("لینک کانال را وارد کنید");
+            message("لینک کانال را وارد کن");
             return;
         }
 
         if (!(link.startsWith("https://eitaa.com/")
                 || link.startsWith("http://eitaa.com/")
                 || link.startsWith("eitaa.com/"))) {
-            showMessage("لینک معتبر ایتا وارد کنید");
+            message("لینک معتبر ایتا وارد کن");
             return;
         }
 
@@ -122,29 +107,105 @@ public class MainActivity extends Activity {
             JSONObject item = channels.optJSONObject(i);
 
             if (item != null &&
-                    link.equalsIgnoreCase(
-                            item.optString("link"))) {
-                showMessage("این کانال قبلاً ثبت شده است");
+                    link.equalsIgnoreCase(item.optString("link"))) {
+                message("این کانال قبلاً ثبت شده است");
                 return;
             }
         }
 
         try {
-            JSONObject channel = new JSONObject();
-
-            channel.put("link", link);
-            channel.put("status", "در انتظار بررسی");
-
-            channels.put(channel);
+            JSONObject item = new JSONObject();
+            item.put("link", link);
+            item.put("status", "در انتظار بررسی");
+            channels.put(item);
 
             saveChannels();
-            renderChannels();
-
             channelInput.setText("");
-            showMessage("کانال با موفقیت ذخیره شد");
+            renderChannels();
+            message("کانال ذخیره شد");
 
         } catch (Exception e) {
-            showMessage("خطا در ذخیره اطلاعات");
+            message("خطا در ذخیره اطلاعات");
+        }
+    }
+
+    private void renderChannels() {
+
+        channelList.removeAllViews();
+
+        if (channels.length() == 0) {
+            TextView empty = new TextView(this);
+            empty.setText("هنوز کانالی ثبت نشده است");
+            empty.setTextColor(Color.LTGRAY);
+            empty.setPadding(10, 20, 10, 20);
+            channelList.addView(empty);
+            return;
+        }
+
+        for (int i = 0; i < channels.length(); i++) {
+
+            final int index = i;
+            JSONObject item = channels.optJSONObject(i);
+
+            if (item == null) continue;
+
+            String link = item.optString("link");
+            String status = item.optString("status");
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(15, 15, 15, 15);
+            card.setBackgroundColor(Color.rgb(35, 49, 72));
+
+            TextView info = new TextView(this);
+            info.setText(link + "\n\nوضعیت: " + status);
+            info.setTextColor(Color.WHITE);
+            info.setTextSize(14);
+            card.addView(info);
+
+            LinearLayout actions = new LinearLayout(this);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+
+            Button approve = new Button(this);
+            approve.setText("تأیید");
+
+            Button reject = new Button(this);
+            reject.setText("رد کانال");
+
+            actions.addView(approve,
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            actions.addView(reject,
+                    new LinearLayout.LayoutParams(0, -2, 1));
+
+            approve.setOnClickListener(v ->
+                    updateStatus(index, "تأیید شده"));
+
+            reject.setOnClickListener(v ->
+                    updateStatus(index, "رد شده"));
+
+            card.addView(actions);
+
+            LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(-1, -2);
+            params.setMargins(0, 8, 0, 8);
+
+            channelList.addView(card, params);
+        }
+    }
+
+    private void updateStatus(int index, String status) {
+
+        JSONObject item = channels.optJSONObject(index);
+
+        if (item == null) return;
+
+        try {
+            item.put("status", status);
+            saveChannels();
+            renderChannels();
+            message("وضعیت کانال تغییر کرد");
+        } catch (Exception e) {
+            message("خطا در تغییر وضعیت");
         }
     }
 
@@ -156,62 +217,15 @@ public class MainActivity extends Activity {
 
     private void loadChannels() {
         try {
-            String saved = storage.getString(
-                    "channels", "[]"
+            channels = new JSONArray(
+                    storage.getString("channels", "[]")
             );
-
-            channels = new JSONArray(saved);
-
         } catch (Exception e) {
             channels = new JSONArray();
         }
     }
 
-    private void renderChannels() {
-
-        channelList.removeAllViews();
-
-        for (int i = 0; i < channels.length(); i++) {
-
-            JSONObject channel = channels.optJSONObject(i);
-
-            if (channel == null) continue;
-
-            String link = channel.optString("link");
-            String status = channel.optString(
-                    "status", "در انتظار بررسی"
-            );
-
-            TextView item = new TextView(this);
-
-            item.setText(
-                    "⏳ " + status + "\n" + link
-            );
-
-            item.setTextColor(Color.WHITE);
-            item.setTextSize(15);
-            item.setPadding(18, 18, 18, 18);
-            item.setBackgroundColor(
-                    Color.rgb(35, 49, 72)
-            );
-
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(
-                            LinearLayout.MATCH_PARENT,
-                            LinearLayout.WRAP_CONTENT
-                    );
-
-            params.setMargins(0, 8, 0, 8);
-
-            channelList.addView(item, params);
-        }
-    }
-
-    private void showMessage(String message) {
-        Toast.makeText(
-                this,
-                message,
-                Toast.LENGTH_SHORT
-        ).show();
+    private void message(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
     }
 }
