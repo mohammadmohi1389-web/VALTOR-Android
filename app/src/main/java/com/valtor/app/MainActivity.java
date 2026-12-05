@@ -3,6 +3,7 @@ package com.valtor.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
@@ -73,12 +74,29 @@ public class MainActivity extends Activity {
         subtitle.setPadding(0, 10, 0, 15);
         root.addView(subtitle);
 
+        Button dashboardButton = new Button(this);
+        dashboardButton.setText("ورود به داشبورد مدیریتی");
+        dashboardButton.setTextColor(navy);
+        dashboardButton.setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(gold)
+        );
+
+        root.addView(dashboardButton);
+
+        dashboardButton.setOnClickListener(v -> {
+            Intent intent = new Intent(
+                MainActivity.this,
+                DashboardActivity.class
+            );
+            startActivity(intent);
+        });
+
         TextView scoringInfo = new TextView(this);
         scoringInfo.setText("سیستم ارزیابی مشتریان | امتیاز از ۱۰۰");
         scoringInfo.setTextColor(gold);
         scoringInfo.setTextSize(14);
         scoringInfo.setGravity(Gravity.CENTER);
-        scoringInfo.setPadding(0, 0, 0, 20);
+        scoringInfo.setPadding(0, 15, 0, 20);
         root.addView(scoringInfo);
 
         TextView categoryTitle = new TextView(this);
@@ -121,8 +139,10 @@ public class MainActivity extends Activity {
         root.addView(heading);
 
         ScrollView scroll = new ScrollView(this);
+
         channelList = new LinearLayout(this);
         channelList.setOrientation(LinearLayout.VERTICAL);
+
         scroll.addView(channelList);
 
         root.addView(scroll, new LinearLayout.LayoutParams(
@@ -164,6 +184,7 @@ public class MainActivity extends Activity {
 
         try {
             JSONObject item = new JSONObject();
+
             item.put("link", link);
             item.put("category", category);
             item.put("status", "در انتظار بررسی");
@@ -231,6 +252,7 @@ public class MainActivity extends Activity {
                 "\nاولویت: " + priority +
                 "\n\n" + link
             );
+
             info.setTextColor(Color.WHITE);
             info.setTextSize(14);
             card.addView(info);
@@ -257,6 +279,7 @@ public class MainActivity extends Activity {
 
             LinearLayout scoreActions = new LinearLayout(this);
             scoreActions.setOrientation(LinearLayout.HORIZONTAL);
+
             scoreActions.addView(scoring,
                 new LinearLayout.LayoutParams(-1, -2));
 
@@ -336,8 +359,10 @@ public class MainActivity extends Activity {
 
             for (int i = 0; i < 5; i++) {
                 int value = bars[i].getProgress();
+
                 values[i].setText("امتیاز: " + value +
                     " از " + scoreMax[i]);
+
                 total += value;
             }
 
