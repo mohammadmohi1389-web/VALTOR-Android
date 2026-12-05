@@ -2,6 +2,7 @@
 package com.valtor.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -12,7 +13,15 @@ public class DashboardManager {
         JSONObject result = new JSONObject();
 
         try {
-            JSONArray channels = ChannelStorage.getChannels(context);
+            SharedPreferences prefs =
+                context.getSharedPreferences(
+                    "VALTOR_DATA",
+                    Context.MODE_PRIVATE
+                );
+
+            JSONArray channels = new JSONArray(
+                prefs.getString("channels", "[]")
+            );
 
             int total = channels.length();
             int excellent = 0;
@@ -23,9 +32,9 @@ public class DashboardManager {
 
             for (int i = 0; i < total; i++) {
 
-                JSONObject channel = channels.getJSONObject(i);
+                JSONObject item = channels.getJSONObject(i);
+                int score = item.optInt("score", 0);
 
-                int score = channel.optInt("score", 0);
                 totalScore += score;
 
                 if (score >= 80) {
@@ -39,15 +48,16 @@ public class DashboardManager {
                 }
             }
 
-            int average = total > 0
-                    ? totalScore / total : 0;
-
             result.put("totalChannels", total);
             result.put("excellentLeads", excellent);
             result.put("suitableLeads", suitable);
             result.put("needsReview", review);
             result.put("lowPriority", low);
-            result.put("averageScore", average);
+
+            result.put(
+                "averageScore",
+                total > 0 ? totalScore / total : 0
+            );
 
             result.put("status", "success");
 
