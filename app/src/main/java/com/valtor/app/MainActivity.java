@@ -17,6 +17,10 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import android.os.Handler;
+import android.os.Looper;
 
 public class MainActivity extends Activity {
 
@@ -29,6 +33,8 @@ public class MainActivity extends Activity {
     private SharedPreferences storage;
     private JSONArray channels = new JSONArray();
     private boolean sortHighFirst = true;
+    private final ExecutorService analyzerExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private final int navy = Color.rgb(17, 27, 48);
     private final int gold = Color.rgb(211, 170, 83);
@@ -347,24 +353,100 @@ public class MainActivity extends Activity {
             Button scoring = new Button(this);
             scoring.setText("امتیازدهی");
 
+            Button analyze = new Button(this);
+            analyze.setText("تحلیل لینک ایتا");
+
             actions.addView(approve, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(reject, new LinearLayout.LayoutParams(0, -2, 1));
             card.addView(actions);
 
             LinearLayout scoreActions = new LinearLayout(this);
             scoreActions.setOrientation(LinearLayout.HORIZONTAL);
-            scoreActions.addView(scoring, new LinearLayout.LayoutParams(-1, -2));
+            scoreActions.addView(scoring, new LinearLayout.LayoutParams(0, -2, 1));
+            scoreActions.addView(analyze, new LinearLayout.LayoutParams(0, -2, 1));
             card.addView(scoreActions);
 
             approve.setOnClickListener(v -> updateStatus(index, "تأیید شده"));
             reject.setOnClickListener(v -> updateStatus(index, "رد شده"));
             scoring.setOnClickListener(v -> showScoreDialog(index));
+            analyze.setOnClickListener(v -> analyzeChannel(index, analyze));
 
             LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, -2);
             params.setMargins(0, 8, 0, 8);
             channelList.addView(card, params);
         }
+    }
+
+    private void analyzeChannel(int index, Button analyzeButton) {
+        JSONObject item = channels.optJSONObject(index);
+        if (item == null) return;
+
+        String link = item.optString("link", "");
+        analyzeButton.setEnabled(false);
+        analyzeButton.setText("در حال تحلیل...");
+
+        analyzerExecutor.execute(() -> {
+            try {
+                JSONObject result = EitaaChannelAnalyzer.analyze(link);
+                mainHandler.post(() -> {
+                    analyzeButton.setEnabled(true);
+                    analyzeButton.setText("تحلیل لینک ایتا");
+
+                    if (!result.optBoolean("success")) {
+                        message(result.optString("message", "تحلیل کانال ناموفق بود"));
+                        return;
+                    }
+
+                    JSONObject current = channels.optJSONObject(index);
+                    if (current == null) return;
+
+                    try {
+                        current.put("analysis", result.optBoolean("metadataFound")
+                            ? "اطلاعات عمومی استخراج شد" : "صفحه بررسی شد؛ فراداده‌ای پیدا نشد");
+                        current.put("channelName", result.optString("channelName", ""));
+                        current.put("description", result.optString("description", ""));
+                        current.put("image", result.optString("image", ""));
+                        current.put("resolvedUrl", result.optString("resolvedUrl", link));
+
+                        int members = result.optInt("members", -1);
+                        int views = result.optInt("views", -1);
+                        int posts = result.optInt("posts", -1);
+                        if (members >= 0) current.put("publicMembers", members);
+                        if (views >= 0) current.put("publicViews", views);
+                        if (posts >= 0) current.put("publicPosts", posts);
+
+                        saveChannels();
+                        renderChannels();
+
+                        StringBuilder report = new StringBuilder();
+                        String name = result.optString("channelName", "");
+                        String description = result.optString("description", "");
+                        report.append("نام کانال: ").append(name.isEmpty() ? "در صفحه پیدا نشد" : name);
+                        report.append("\\nتوضیحات: ").append(description.isEmpty() ? "در صفحه پیدا نشد" : description);
+                        report.append("\\nاعضا: ").append(members >= 0 ? members : "اعلام نشده");
+                        report.append("\\nبازدید: ").append(views >= 0 ? views : "اعلام نشده");
+                        report.append("\\nتعداد پست: ").append(posts >= 0 ? posts : "اعلام نشده");
+                        report.append("\\n\\nتوجه: فقط اطلاعات عمومی قابل مشاهده در صفحه بررسی شده؛ موارد اعلام‌نشده حدس زده نمی‌شوند.");
+
+                        new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("گزارش تحلیل اولیه کانال")
+                            .setMessage(report.toString())
+                            .setPositiveButton("متوجه شدم", null)
+                            .show();
+                    } catch (Exception e) {
+                        message("اطلاعات استخراج شد اما ذخیره آن ناموفق بود");
+                    }
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    analyzeButton.setEnabled(true);
+                    analyzeButton.setText("تحلیل لینک ایتا");
+                    message("خطا در اتصال یا خواندن صفحه کانال: " +
+                        (e.getMessage() == null ? "خطای نامشخص" : e.getMessage()));
+                });
+            }
+        });
     }
 
     private void showEmptyMessage(String text) {
