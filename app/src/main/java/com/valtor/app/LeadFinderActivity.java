@@ -1,7 +1,6 @@
 package com.valtor.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -53,13 +52,16 @@ public class LeadFinderActivity extends Activity {
         categorySpinner=new Spinner(this); ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,categories); adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); categorySpinner.setAdapter(adapter); form.addView(categorySpinner);
         addLabel(form,"کلیدواژهٔ تکمیلی (اختیاری)");
         keywordInput=new EditText(this); keywordInput.setSingleLine(true); keywordInput.setTextColor(white); keywordInput.setHintTextColor(muted); keywordInput.setHint("مثلاً فروش عمده، لباس زنانه، مزون"); keywordInput.setPadding(14,8,14,8); form.addView(keywordInput);
+        addLabel(form,"تعداد نتایج در هر جست‌وجو");
+        limitSpinner=new Spinner(this); ArrayAdapter<String> limits=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"۱۰ کانال","۲۰ کانال","۳۰ کانال"}); limits.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); limitSpinner.setAdapter(limits); limitSpinner.setSelection(1); form.addView(limitSpinner);
+        contactOnlyCheck=new CheckBox(this); contactOnlyCheck.setText("فقط کانال‌های دارای راه ارتباطی عمومی"); contactOnlyCheck.setTextColor(white); contactOnlyCheck.setButtonTintList(android.content.res.ColorStateList.valueOf(gold)); form.addView(contactOnlyCheck);
+        autoSaveCheck=new CheckBox(this); autoSaveCheck.setText("ذخیرهٔ خودکار نتایج در فهرست مشتریان"); autoSaveCheck.setTextColor(white); autoSaveCheck.setButtonTintList(android.content.res.ColorStateList.valueOf(gold)); form.addView(autoSaveCheck);
         searchButton=button("شروع کشف کانال‌ها"); form.addView(searchButton);
         statusText=new TextView(this); statusText.setText("آمادهٔ جست‌وجو در صفحات عمومی و نتایج وب"); statusText.setTextColor(muted); statusText.setTextSize(12); statusText.setPadding(4,12,4,8); form.addView(statusText);
         TextView resultTitle=new TextView(this); resultTitle.setText("کانال‌های کشف‌شده"); resultTitle.setTextColor(gold); resultTitle.setTextSize(18); resultTitle.setTypeface(null,Typeface.BOLD); resultTitle.setPadding(2,18,2,8); root.addView(resultTitle);
         ScrollView scroll=new ScrollView(this); resultsBox=new LinearLayout(this); resultsBox.setOrientation(LinearLayout.VERTICAL); scroll.addView(resultsBox); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         searchButton.setOnClickListener(v->startSearch());
-        setContentView(root);
-        showEmpty("هنوز جست‌وجویی انجام نشده است.");
+        setContentView(root); showEmpty("هنوز جست‌وجویی انجام نشده است.");
     }
 
     private LinearLayout card(){ LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(16,14,16,14); l.setBackground(bg(panel,22)); return l; }
@@ -71,7 +73,10 @@ public class LeadFinderActivity extends Activity {
     private void startSearch(){
         final String category=categorySpinner.getSelectedItem().toString();
         final String extra=keywordInput.getText().toString().trim();
-        final String query=category+(extra.isEmpty()?"":" "+extra);\n        final int maxResults=limitSpinner.getSelectedItemPosition()==0?10:(limitSpinner.getSelectedItemPosition()==2?30:20);\n        final boolean onlyContact=contactOnlyCheck.isChecked();\n        final boolean autoSave=autoSaveCheck.isChecked();
+        final String query=category+(extra.isEmpty()?"":" "+extra);
+        final int maxResults=limitSpinner.getSelectedItemPosition()==0?10:(limitSpinner.getSelectedItemPosition()==2?30:20);
+        final boolean onlyContact=contactOnlyCheck.isChecked();
+        final boolean autoSave=autoSaveCheck.isChecked();
         searchButton.setEnabled(false); searchButton.setText("در حال جست‌وجو…"); statusText.setText("در حال یافتن لینک‌های عمومی و بررسی اطلاعات کانال‌ها");
         found.clear(); showEmpty("در حال جست‌وجو…");
         worker.execute(()->{
@@ -96,8 +101,10 @@ public class LeadFinderActivity extends Activity {
                     item.put("image",data.optString("image",""));
                     item.put("source","جست‌وجوی وب عمومی");
                     item.put("status","در انتظار بررسی"); item.put("analysis","کشف خودکار");
+                    if(onlyContact && item.optString("publicContact","").isEmpty() && item.optString("publicManagerName","").isEmpty()) continue;
                     synchronized(found){ found.add(item); }
-                    handler.post(()->addResultCard(item));
+                    if(autoSave) saveLeadSilently(item);
+                    handler.post(()->addResultCard(item,autoSave));
                 }catch(Exception ignored){}
             }
             handler.post(()->finishSearch("بررسی تمام شد؛ "+found.size()+" کانال قابل‌دسترسی ثبت شد."));
@@ -136,14 +143,19 @@ public class LeadFinderActivity extends Activity {
     }
 
     private void saveLead(JSONObject item,Button b){
+        if(saveLeadSilently(item)){ b.setText("ذخیره شد"); b.setEnabled(false); Toast.makeText(this,"مشتری به فهرست VALTOR اضافه شد",Toast.LENGTH_SHORT).show(); }
+        else Toast.makeText(this,"این کانال قبلاً ذخیره شده یا ذخیره ناموفق بود",Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean saveLeadSilently(JSONObject item){
         try{
             android.content.SharedPreferences prefs=getSharedPreferences("VALTOR_DATA",MODE_PRIVATE);
             JSONArray list=new JSONArray(prefs.getString("channels","[]"));
             String url=item.optString("link");
             for(int i=0;i<list.length();i++){ JSONObject old=list.optJSONObject(i); if(old!=null && url.equalsIgnoreCase(old.optString("link"))) return false; }
             JSONObject lead=new JSONObject(item.toString()); lead.put("score",0); lead.put("priority","امتیازدهی نشده"); lead.put("productScore",0); lead.put("imageScore",0); lead.put("activityScore",0); lead.put("potentialScore",0); lead.put("contactScore",0);
-            list.put(lead); prefs.edit().putString("channels",list.toString()).apply(); b.setText("ذخیره شد"); b.setEnabled(false); Toast.makeText(this,"مشتری به فهرست VALTOR اضافه شد",Toast.LENGTH_SHORT).show();
-        }catch(Exception e){Toast.makeText(this,"ذخیره مشتری ناموفق بود",Toast.LENGTH_SHORT).show();}
+            list.put(lead); prefs.edit().putString("channels",list.toString()).apply(); return true;
+        }catch(Exception e){return false;}
     }
 
     private void finishSearch(String message){ searchButton.setEnabled(true); searchButton.setText("جست‌وجوی دوباره"); statusText.setText(message); if(found.isEmpty() && resultsBox.getChildCount()==0) showEmpty(message); }
