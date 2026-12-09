@@ -17,6 +17,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".LeadFinderActivity" android:exported="false" />
+
         <activity
             android:name=".DashboardActivity"
             android:label="VALTOR Dashboard"
