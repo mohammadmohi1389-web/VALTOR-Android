@@ -62,6 +62,8 @@ public class EitaaChannelAnalyzer {
             result.put("channelName", title);
             result.put("description", description);
             result.put("image", image);
+            result.put("publicContact", findPublicContact(page));
+            result.put("publicManagerName", findPublicManagerName(page));
             result.put("resolvedUrl", connection.getURL().toString());
             result.put("metadataFound",
                 !title.isEmpty() || !description.isEmpty() || !image.isEmpty());
@@ -133,6 +135,21 @@ public class EitaaChannelAnalyzer {
         } catch (Exception e) {
             return -1;
         }
+    }
+
+
+    private static String findPublicContact(String html) {
+        String visible = html.replaceAll("(?is)<script.*?</script>|<style.*?</style>", " ")
+            .replaceAll("<[^>]+>", " ").replace("&amp;", "&").replaceAll("\\s+", " ");
+        Matcher m = Pattern.compile("(?i)(?:ارتباط|تماس|سفارش|پشتیبانی|مدیر|ادمین)[^@]{0,100}(@[A-Za-z0-9_]{5,})").matcher(visible);
+        return m.find() ? m.group(1) : "";
+    }
+
+    private static String findPublicManagerName(String html) {
+        String visible = html.replaceAll("(?is)<script.*?</script>|<style.*?</style>", " ")
+            .replaceAll("<[^>]+>", " ").replace("&nbsp;", " ").replaceAll("\\s+", " ");
+        Matcher m = Pattern.compile("(?i)(?:مدیر\\s*کانال|مدیر|ادمین)\\s*[:：-]\\s*([\\p{L}\\p{M} ._-]{2,35})").matcher(visible);
+        return m.find() ? m.group(1).trim() : "";
     }
 
     private static String clean(String value) {
