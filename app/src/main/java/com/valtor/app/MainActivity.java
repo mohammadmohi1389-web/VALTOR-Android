@@ -103,6 +103,17 @@ public class MainActivity extends Activity {
         );
         root.addView(dashboardButton);
 
+        Button discoveryButton = new Button(this);
+        discoveryButton.setText("کشف هوشمند کانال‌های ایتا");
+        discoveryButton.setTextColor(navy);
+        discoveryButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(gold));
+        LinearLayout.LayoutParams discoveryParams = new LinearLayout.LayoutParams(-1, -2);
+        discoveryParams.topMargin = 10;
+        root.addView(discoveryButton, discoveryParams);
+        discoveryButton.setOnClickListener(v -> startActivity(
+            new Intent(MainActivity.this, LeadFinderActivity.class)
+        ));
+
         dashboardButton.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, DashboardActivity.class);
             startActivity(intent);
