@@ -32,8 +32,9 @@ import java.util.regex.Pattern;
 public class LeadFinderActivity extends Activity {
     private final int navy=Color.rgb(12,21,39), panel=Color.rgb(27,41,63), gold=Color.rgb(220,180,92), white=Color.WHITE, muted=Color.rgb(185,196,211);
     private final String[] categories={"پوشاک و مزون","طلا و بدلیجات","مبلمان و دکوراسیون","لوازم آرایشی","کالای دیجیتال","فروشگاه‌های عمومی"};
-    private Spinner categorySpinner;
+    private Spinner categorySpinner, limitSpinner;
     private EditText keywordInput;
+    private CheckBox contactOnlyCheck, autoSaveCheck;
     private LinearLayout resultsBox;
     private TextView statusText;
     private Button searchButton;
@@ -70,12 +71,12 @@ public class LeadFinderActivity extends Activity {
     private void startSearch(){
         final String category=categorySpinner.getSelectedItem().toString();
         final String extra=keywordInput.getText().toString().trim();
-        final String query=category+(extra.isEmpty()?"":" "+extra);
+        final String query=category+(extra.isEmpty()?"":" "+extra);\n        final int maxResults=limitSpinner.getSelectedItemPosition()==0?10:(limitSpinner.getSelectedItemPosition()==2?30:20);\n        final boolean onlyContact=contactOnlyCheck.isChecked();\n        final boolean autoSave=autoSaveCheck.isChecked();
         searchButton.setEnabled(false); searchButton.setText("در حال جست‌وجو…"); statusText.setText("در حال یافتن لینک‌های عمومی و بررسی اطلاعات کانال‌ها");
         found.clear(); showEmpty("در حال جست‌وجو…");
         worker.execute(()->{
             ArrayList<String> links=new ArrayList<>(); String error=null;
-            try { links=searchPublicWeb(query); } catch(Exception e){ error=e.getMessage(); }
+            try { links=searchPublicWeb(query,maxResults); } catch(Exception e){ error=e.getMessage(); }
             final ArrayList<String> candidates=links; final String failure=error;
             handler.post(()->{
                 if(failure!=null && candidates.isEmpty()){ finishSearch("جست‌وجو ناموفق بود: "+failure); return; }
@@ -103,7 +104,7 @@ public class LeadFinderActivity extends Activity {
         });
     }
 
-    private ArrayList<String> searchPublicWeb(String query) throws Exception {
+    private ArrayList<String> searchPublicWeb(String query,int maxResults) throws Exception {
         String q="site:eitaa.com "+query+" کانال";
         URL url=new URL("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(q,"UTF-8"));
         HttpURLConnection c=(HttpURLConnection)url.openConnection();
@@ -114,12 +115,12 @@ public class LeadFinderActivity extends Activity {
             while((line=r.readLine())!=null && total<1200000){ html.append(line).append('\n'); total+=line.length(); }
             String body=html.toString().replace("&amp;","&").replace("&#x2F;","/");
             Matcher m=Pattern.compile("https?://(?:www\\.)?eitaa\\.com/[A-Za-z0-9_]{4,}",Pattern.CASE_INSENSITIVE).matcher(body);
-            while(m.find() && unique.size()<20){ String link=m.group().replaceAll("[).,;]+$",""); if(!link.matches("(?i).*eitaa\\.com/(?:login|share|faq|about|apps?)(?:/.*)?$")) unique.add(link); }
+            while(m.find() && unique.size()<maxResults){ String link=m.group().replaceAll("[).,;]+$",""); if(!link.matches("(?i).*eitaa\\.com/(?:login|share|faq|about|apps?)(?:/.*)?$")) unique.add(link); }
         } finally { c.disconnect(); }
         return new ArrayList<>(unique);
     }
 
-    private void addResultCard(JSONObject item){
+    private void addResultCard(JSONObject item,boolean autoSaved){
         if(resultsBox.getChildCount()==1 && resultsBox.getChildAt(0) instanceof TextView && found.size()==1) resultsBox.removeAllViews();
         LinearLayout box=card(); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,6,0,8); resultsBox.addView(box,lp);
         String name=item.optString("channelName","").trim(); if(name.isEmpty()) name=item.optString("link");
@@ -129,7 +130,7 @@ public class LeadFinderActivity extends Activity {
         TextView contactView=new TextView(this); contactView.setText("نام مدیرِ درج‌شده: "+(manager.isEmpty()?"در صفحه عمومی مشخص نیست":manager)+"\nراه ارتباطی عمومی: "+(contact.isEmpty()?"در صفحه عمومی پیدا نشد":contact)); contactView.setTextColor(muted); contactView.setTextSize(12); box.addView(contactView);
         TextView link=new TextView(this); link.setText(item.optString("link")); link.setTextColor(gold); link.setTextSize(12); link.setPadding(0,6,0,6); box.addView(link);
         LinearLayout actions=new LinearLayout(this); actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button save=button("ذخیره مشتری"); Button open=button("مشاهده کانال");
+        Button save=button(autoSaved?"ذخیره شد":"ذخیره مشتری"); if(autoSaved) save.setEnabled(false); Button open=button("مشاهده کانال");
         actions.addView(save,new LinearLayout.LayoutParams(0,-2,1)); actions.addView(open,new LinearLayout.LayoutParams(0,-2,1)); box.addView(actions);
         save.setOnClickListener(v->saveLead(item,save)); open.setOnClickListener(v->{ try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(item.optString("link"))));}catch(Exception e){Toast.makeText(this,"امکان بازکردن لینک نیست",Toast.LENGTH_SHORT).show();}});
     }
@@ -139,7 +140,7 @@ public class LeadFinderActivity extends Activity {
             android.content.SharedPreferences prefs=getSharedPreferences("VALTOR_DATA",MODE_PRIVATE);
             JSONArray list=new JSONArray(prefs.getString("channels","[]"));
             String url=item.optString("link");
-            for(int i=0;i<list.length();i++){ JSONObject old=list.optJSONObject(i); if(old!=null && url.equalsIgnoreCase(old.optString("link"))){ Toast.makeText(this,"این کانال قبلاً ذخیره شده است",Toast.LENGTH_SHORT).show(); return; } }
+            for(int i=0;i<list.length();i++){ JSONObject old=list.optJSONObject(i); if(old!=null && url.equalsIgnoreCase(old.optString("link"))) return false; }
             JSONObject lead=new JSONObject(item.toString()); lead.put("score",0); lead.put("priority","امتیازدهی نشده"); lead.put("productScore",0); lead.put("imageScore",0); lead.put("activityScore",0); lead.put("potentialScore",0); lead.put("contactScore",0);
             list.put(lead); prefs.edit().putString("channels",list.toString()).apply(); b.setText("ذخیره شد"); b.setEnabled(false); Toast.makeText(this,"مشتری به فهرست VALTOR اضافه شد",Toast.LENGTH_SHORT).show();
         }catch(Exception e){Toast.makeText(this,"ذخیره مشتری ناموفق بود",Toast.LENGTH_SHORT).show();}
