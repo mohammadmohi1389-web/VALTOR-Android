@@ -120,7 +120,7 @@ public class LeadFinderActivity extends Activity {
         try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){
             String line; StringBuilder html=new StringBuilder(); int total=0;
             while((line=r.readLine())!=null && total<1200000){ html.append(line).append('\n'); total+=line.length(); }
-            String body=html.toString().replace("&amp;","&").replace("&#x2F;","/");
+            String body=URLDecoder.decode(html.toString().replace("&amp;","&").replace("&#x2F;","/"),"UTF-8");
             Matcher m=Pattern.compile("https?://(?:www\\.)?eitaa\\.com/[A-Za-z0-9_]{4,}",Pattern.CASE_INSENSITIVE).matcher(body);
             while(m.find() && unique.size()<maxResults){ String link=m.group().replaceAll("[).,;]+$",""); if(!link.matches("(?i).*eitaa\\.com/(?:login|share|faq|about|apps?)(?:/.*)?$")) unique.add(link); }
         } finally { c.disconnect(); }
