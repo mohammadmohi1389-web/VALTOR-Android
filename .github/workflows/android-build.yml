@@ -1,4 +1,5 @@
 name: VALTOR Android Build
+# Rebuild after smart public-channel discovery update
 
 on:
   push:
